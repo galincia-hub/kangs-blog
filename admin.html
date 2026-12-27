@@ -58,21 +58,63 @@
 </div>
 
 <script src="js/main.js"></script>
+<script src="admin-auth-config.js"></script>
 <script>
-  const ADMIN_PW = 'kang2026';
+  const adminHash = window.ADMIN_PW_SHA256;
+  const adminAuthReady = typeof adminHash === 'string' && adminHash.length === 64 && adminHash.toLowerCase() !== 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' &&
+    /^[0-9a-f]+$/i.test(adminHash) && window.isSecureContext &&
+    typeof window.crypto?.subtle?.digest === 'function' && typeof TextEncoder === 'function';
+
+  async function hashAdminPassword(password) {
+    const bytes = new TextEncoder().encode(password);
+    const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  const adminAuthError = '관리자 인증이 설정되지 않았습니다.';
+  const adminError = document.getElementById('admin-error');
+  let loginPending = false;
+
+  function showLoginError(message) {
+    adminError.textContent = message;
+    adminError.style.display = 'block';
+  }
+
+  if (!adminAuthReady) showLoginError(adminAuthError);
 
   document.getElementById('pwd').addEventListener('keydown', e => {
     if (e.key === 'Enter') checkPassword();
   });
 
-  function checkPassword() {
-    if (document.getElementById('pwd').value === ADMIN_PW) {
-      document.getElementById('login-section').style.display = 'none';
-      document.getElementById('admin-panel').style.display = 'block';
-      loadAdminData();
-    } else {
-      document.getElementById('admin-error').style.display = 'block';
+  async function checkPassword() {
+    if (!adminAuthReady) {
+      showLoginError(adminAuthError);
+      return;
     }
+    if (loginPending) return;
+
+    loginPending = true;
+    try {
+      const entered = document.getElementById('pwd').value;
+      if (entered === '') {
+        showLoginError('비밀번호가 틀렸습니다.');
+        return;
+      }
+      const hash = await hashAdminPassword(entered);
+      if (hash !== adminHash.toLowerCase()) {
+        showLoginError('비밀번호가 틀렸습니다.');
+        return;
+      }
+    } catch {
+      showLoginError(adminAuthError);
+      return;
+    } finally {
+      loginPending = false;
+    }
+
+    document.getElementById('login-section').style.display = 'none';
+    document.getElementById('admin-panel').style.display = 'block';
+    loadAdminData();
   }
 
   function logout() {
